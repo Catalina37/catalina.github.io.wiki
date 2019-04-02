@@ -1,19 +1,52 @@
-## ****S.pombe Bioneer Deletion Collection Characterisation****
+## Barcount: python script to search for barcodes in the reads & match to database. 
 
-The deletion collection was constructed and commercialised by Bioneer (http://www.bioneer.com/). 
-The construction was PCR based whereby the gene of interest was replaced by a cassette (KAN) with two unique barcode sequences, uptag and dntag. Repetitive gaps were allowed flanking each barcode, hereby, referred to as G1-G4.
+![Barcount_workflow](https://user-images.githubusercontent.com/30901433/55394027-4a05cd80-5536-11e9-8d7e-6e19f320cfc9.png)
+### Fig 1. Workflow showing how barcount works.
+To run barcount, a reference database and a read file is required **(1)**. 
+The read in the sequence file is loaded using BioPython SeqIO module. The 
+user has the ability to specify the read file format which will be passed 
+onto the SeqIO’s.parse() function, the default is fastq. Next, barcount 
+checks if the read-length is within the upper and lower limits set by the 
+user (do not necessarily have to be used simultaneously). Next, the 
+barcode is found by finding the constant regions surrounding the 
+barcode (flanks). The user should take care to provide flanks which 
+are long enough to not appear at random. The algorithm first looks for
+ exact matches of the flank in the sequence, then allowing one mismatch, 
+then one insertion and one deletion. If both flanks are found, the 
+sequence between is extracted as the barcode and compared to the 
+reference database. The next step in the pipeline checks if the 
+database contains the exact barcode, in which case it is immediately 
+assigned to the gene. If not, the Levenshtein distance of the extracted
+ barcode to all database barcodes is computed. The best match is chosen
+ and the corresponding gene is assigned if the matching distance is 
+within the user-defined cut-off (again, care should be taken to a 
+threshold appropriate for the length of the barcode and considering 
+the distribution of distances within the database). If there is a 
+tie between two database entries, no barcode is assigned. 
+If the rmdup filter is set, a hash of the sequence is computed 
+using the Bio.SeqUtils.CheckSum.seguid() function which is checked
+ against a cache of previously seen hashes. Note, that this can 
+increase the runtime of barcount significantly so it might be 
+worth considering alternative tools for this step if needed. 
+Finally, the UMIs are identified by position (please make sure 
+to specify those as described in the readme, using Pythonic indexing).
+ If two UMIs are present (--umiA_position and --umiB_position set),
+ they are concatenated and checked against a cache of previously seen UMIs. 
+The cache is specific to each database entry, which means the maximum 
+signal per gene is at 4^length(UMI) and significant saturation will 
+be seen below that. Please consider this danger when using short UMIs 
+and or very large read files **(2)**.
+The generated stats and count files are generated **(3)**. 
 
-The characterisation libraries were prepared using custom-PCR primers such that one read contained the gDNA and one read contained the barcode (Fig. 1).
-
-![characterisation_libraryprep](https://user-images.githubusercontent.com/30901433/52954826-0c345780-3383-11e9-8b3f-6cc73912c377.png)
-
-**Fig. 1: Characterisation library preparation.**
-The collection was grown in the required media, DNA was extracted and sheared (step 1). The sheared fragments were end-repaired and adaptor ligated (step 2). Custom-primers were added allowing amplification of the barcodes and of the gDNA fragments (step 3). Libraries were the pair-end sequenced with read 1 (R1) containing the barcode sequence and read 2 (R2) containing the gDNA region (step 4).
 
 
-The characterisation of which barcode belongs to which gene was performed using a custom-built R package called BarSeqTools (Fig. 2).
 
-![characterisationoverview](https://user-images.githubusercontent.com/30901433/52954732-ce373380-3382-11e9-9151-096f94b4e6a1.png)
-
-**Fig. 2: Characterisation analysis overview.**
-Briefly, the reads were manipulated to extract the barcodes from R1 whilst removing the index information from R1 and adding the extracted barcodes into the header. R2 reads were then filtered by the R1 header, thus linking the barcode with the gDNA (step 1). The gDNA were aligned to the reference genome and the reads genomic coordinates annotated to the genes (step 2). Custom utility functions created under BarSeqTools allowed to select for high-confidence gene-barcode pairs (step 3.) 
+## BarSeqTools: R package to characterise the _S.pombe_ Bioneer V5.0 deletion collection.
+![Characterisation](https://user-images.githubusercontent.com/30901433/55394012-440fec80-5536-11e9-84ab-dad147f9605e.png)
+### Fig 2. Workflow showing how BarSeqTools is used to characterise the deletion collection.
+The sequence files are merged together into one large R1 and R2 read fastq file **(1)**. MAGIC, an R-script integrated within BarSeqTools extracts reads' barcodes & adds them into the R1 header prior to aligning 
+to the reference genome. This links the barcode sequence to the mapped genes **(2)**. Barcode extraction, an R-script also integrated with BarSeqTools removes barcode sequence from R1 header **(3)**. 
+Barcode consensuses are created based on the barcode sequence similarity **(4)**. The generated barcode consensuses are compared to the original barcode sequences to select the best matched barcode 
+consensus **(5)**. The strength of each unique gene-barcode pair is calculated based on the frequency pair occurrence (i.e. how many times does the gene-barcode pair occur) & the pair proportion, computed as the number of times each unique gene maps to a unique barcode & _vice versa_ **(6)**, **(7)**. 
+The user defined cut-off for the gene-barcode pair frequency & proportion automatically generates the gene-barcode pairs that meet these thresholds **(8)**. The user can visualise the genes in the Browser, 
+a BarSeqTools R-built package **(9)**. The characterised library comprises the automatic gene-barcode pairs selection & the gene-barcode pairs manually annotated using the Browser **(10)**.
